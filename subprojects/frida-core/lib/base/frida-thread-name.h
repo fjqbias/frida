@@ -4,11 +4,7 @@
 #include <glib.h>
 
 /*
- * 线程名伪装的唯一规则来源，Vala 侧的等价实现见 lib/base/thread-name.vala。
  *
- * 目的：让 Frida 创建的线程在 ps -T 以及 /proc/self/task/<tid>/status 的 Name
- * 字段里，与 JVM 线程池线程不可区分。历史名称（gmain、gdbus、gum-js-loop、
- * frida-* 等）会被部分反调试模块按名字直接命中并终止进程。
  *
  * 命名格式固定为 pool-<业务号>-thread-<随机号>：
  *   - 业务号取 1-9，用于区分线程用途，排查问题时不至于完全失去线索；

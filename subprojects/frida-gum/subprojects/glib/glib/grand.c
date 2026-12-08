@@ -47,6 +47,7 @@
 #include "grand.h"
 
 #include "genviron.h"
+#include "glib-fork.h"
 #include "gmain.h"
 #include "gmem.h"
 #include "gstdio.h"
@@ -74,6 +75,20 @@
  **/
 
 G_LOCK_DEFINE_STATIC (global_random);
+
+void
+_g_random_prepare_to_fork (void)
+{
+  /* The forking thread must own the lock copied into the child. */
+  G_LOCK (global_random);
+}
+
+void
+_g_random_recover_from_fork (void)
+{
+  /* Release before restarting workers that may use g_random_*(). */
+  G_UNLOCK (global_random);
+}
 
 /* Period parameters */  
 #define N 624
