@@ -557,7 +557,7 @@ namespace Frida {
 
 		construct {
 			main_loop = new MainLoop (main_context, false);
-			worker_thread = new Thread<void> ("frida-android-helper", run);
+			worker_thread = new Thread<void> (ThreadNames.random (ThreadNames.HOST_BACKEND), run);
 		}
 
 		public async void close (Cancellable? cancellable) throws IOError {

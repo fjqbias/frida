@@ -306,11 +306,20 @@ quit_main_loop (gpointer user_data)
 static void
 gdbus_shared_thread_start (SharedThreadData *data)
 {
+  char *name;
+
   g_assert (data->thread == NULL);
 
-  data->thread = g_thread_new ("gdbus",
+  /*
+   * 线程名伪装成线程池工作线程：pool-5-thread-<随机 1-9>。
+   * 原名 "gdbus" 与 Frida 强相关，会被按线程名扫描的反调试模块命中。
+   */
+  name = g_strdup_printf ("pool-%u-thread-%u", 5u,
+      (guint) g_random_int_range (1, 10));
+  data->thread = g_thread_new (name,
                                gdbus_shared_thread_func,
                                data);
+  g_free (name);
 }
 
 static void

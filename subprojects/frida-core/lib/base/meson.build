@@ -16,6 +16,7 @@ base_sources = [
   'buffer.vala',
   'buffer-glue.c',
   'value.vala',
+  'thread-name.vala',
   'xnu-syscalls' / 'xnu-syscalls.vala',
   'xnu-syscalls' / 'xnu-syscalls-glue.c',
 ]

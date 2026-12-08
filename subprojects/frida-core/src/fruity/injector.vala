@@ -141,7 +141,12 @@ namespace Frida.Fruity.Injector {
 					return true;
 
 				MatchInfo info;
-				if (/^frida-gadget-tcp-(\d+)$/.match (name, 0, out info)) {
+				/*
+				 * Gadget 把自己的监听端口放在线程名里，伪装成线程池工作线程：
+				 * pool-3-thread-<port>。要求池内序号至少两位，是为了不和 Gadget
+				 * 尚未开始监听时的随机序号（1-9，只有一位）混淆。
+				 */
+				if (/^pool-3-thread-(\d{2,5})$/.match (name, 0, out info)) {
 					string raw_port = info.fetch (1);
 
 					try {

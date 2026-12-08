@@ -1,6 +1,7 @@
 #include "frida-core.h"
 
 #include <gum/gum.h>
+#include "frida-thread-name.h"
 #if defined (HAVE_GIOAPPLE)
 # include <gioapple.h>
 #elif defined (HAVE_GIOOPENSSL)
@@ -58,9 +59,14 @@ frida_init_with_runtime (FridaRuntime rt)
 
     if (runtime == FRIDA_RUNTIME_OTHER)
     {
+      gchar * thread_name;
+
       main_context = g_main_context_ref (g_main_context_default ());
       main_loop = g_main_loop_new (main_context, FALSE);
-      main_thread = g_thread_new ("frida-main-loop", run_main_loop, NULL);
+      /* 线程名伪装成线程池工作线程，避免遗留 frida-main-loop 这类可识别名字 */
+      thread_name = frida_thread_name_random (FRIDA_THREAD_NAME_MAIN_LOOP);
+      main_thread = g_thread_new (thread_name, run_main_loop, NULL);
+      g_free (thread_name);
     }
 
     g_once_init_leave (&frida_initialized, TRUE);

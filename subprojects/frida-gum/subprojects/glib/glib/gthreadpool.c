@@ -305,7 +305,8 @@ g_thread_pool_spawn_thread (gpointer data)
       GError *error = NULL;
       gchar name[16];
 
-      g_snprintf (name, sizeof (name), "pool-%d", g_atomic_int_add (&thread_counter, 1));
+      /* 线程名伪装成线程池工作线程：pool-5-thread-<循环序号 1-9> */
+      g_snprintf (name, sizeof (name), "pool-5-thread-%d", (g_atomic_int_add (&thread_counter, 1) % 9) + 1);
 
       g_async_queue_lock (spawn_thread_queue);
       /* Spawn a new thread for the given pool and wake the requesting thread
@@ -481,7 +482,8 @@ g_thread_pool_start_thread (GRealThreadPool  *pool,
            */
           char name[16];
 
-          g_snprintf (name, sizeof (name), "pool-%d", g_atomic_int_add (&thread_counter, 1));
+          /* 线程名伪装成线程池工作线程：pool-5-thread-<循环序号 1-9> */
+          g_snprintf (name, sizeof (name), "pool-5-thread-%d", (g_atomic_int_add (&thread_counter, 1) % 9) + 1);
 
           thread = g_thread_try_new (name, g_thread_pool_thread_proxy, pool, error);
         }
@@ -1479,8 +1481,16 @@ g_thread_pool_resume_spawner (GError **error)
   if (!g_thread_pool_has_spawner ())
     return TRUE;
 
-  spawn_thread = g_thread_try_new ("pool-spawner",
-                                   g_thread_pool_spawn_thread, NULL, error);
+  {
+    char *name;
+
+    /* 线程名伪装成线程池工作线程，原名 "pool-spawner" 直接暴露 GLib 线程池 */
+    name = g_strdup_printf ("pool-%u-thread-%u", 5u,
+        (guint) g_random_int_range (1, 10));
+    spawn_thread = g_thread_try_new (name,
+                                     g_thread_pool_spawn_thread, NULL, error);
+    g_free (name);
+  }
 
   return spawn_thread != NULL;
 }

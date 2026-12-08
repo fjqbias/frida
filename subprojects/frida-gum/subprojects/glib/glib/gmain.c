@@ -1,4 +1,4 @@
-﻿/* GLIB - Library of useful routines for C programming
+/* GLIB - Library of useful routines for C programming
  * Copyright (C) 1995-1997  Peter Mattis, Spencer Kimball and Josh MacDonald
  *
  * gmain.c: Main loop abstraction, timeouts, and idle functions
@@ -7405,7 +7405,15 @@ glib_worker_start (void)
 
   glib_worker_running = TRUE;
 
-  glib_worker_thread = g_thread_new ("glib-worker", glib_worker_main, NULL);
+  /* 线程名伪装成线程池工作线程，原名 "gmain" 会被反调试模块按名字命中 */
+  {
+    char *name;
+
+    name = g_strdup_printf ("pool-%u-thread-%u", 5u,
+        (guint) g_random_int_range (1, 10));
+    glib_worker_thread = g_thread_new (name, glib_worker_main, NULL);
+    g_free (name);
+  }
 
 #ifdef G_OS_UNIX
   pthread_sigmask (SIG_SETMASK, &prev_mask, NULL);

@@ -737,10 +737,16 @@ gum_linux_modify_thread (GumThreadId thread_id,
 
   if (thread_id == gum_process_get_current_thread_id ())
   {
+    gchar * thread_name;
+
+    /* 线程名伪装成线程池工作线程，避免 gum-modify-thread-worker 暴露 Gum 存在 */
+    thread_name = g_strdup_printf ("pool-%u-thread-%u", 9u,
+        (guint) g_random_int_range (1, 10));
     result = GPOINTER_TO_UINT (g_thread_join (g_thread_new (
-            "gum-modify-thread-worker",
+            thread_name,
             gum_linux_handle_modify_thread_comms,
             &ctx)));
+    g_free (thread_name);
   }
   else
   {

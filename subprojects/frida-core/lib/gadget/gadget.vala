@@ -580,7 +580,13 @@ namespace Frida.Gadget {
 				var inet_address = listen_address as InetSocketAddress;
 				if (inet_address != null) {
 					uint16 listen_port = inet_address.get_port ();
-					Environment.set_thread_name ("frida-gadget-tcp-%u".printf (listen_port));
+					/*
+					 * 线程名伪装成线程池工作线程。这里必须把真实监听端口带在身上：
+					 * Fruity.Injector 靠线程名发现"已经加载过的 Gadget"及其端口
+					 * （见 src/fruity/injector.vala 的 setup()），因此业务号固定为 3、
+					 * 池内序号位置放端口号，其余位置的线程名一律是 1-9 的随机数。
+					 */
+					Environment.set_thread_name (ThreadNames.pool (ThreadNames.GADGET, (uint) listen_port));
 					if (request != null) {
 						request.set_value (listen_port);
 					} else {
@@ -591,7 +597,7 @@ namespace Frida.Gadget {
 				} else {
 #if !WINDOWS
 					var unix_address = (UnixSocketAddress) listen_address;
-					Environment.set_thread_name ("frida-gadget-unix");
+					Environment.set_thread_name (ThreadNames.random (ThreadNames.GADGET));
 					if (request != null) {
 						request.set_value (0);
 					} else {

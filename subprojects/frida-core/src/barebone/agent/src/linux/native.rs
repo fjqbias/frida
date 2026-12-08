@@ -197,11 +197,12 @@ pub fn spawn_thread(entry: ThreadEntry, parameter: *mut c_void) -> isize {
         trampoline.write(Trampoline { entry, parameter });
 
         let te = thread_entry();
+        // 线程名伪装成线程池工作线程，comm 上限 16 字节，静态名取 pool-8-thread-4
         let task = _kthread_create_on_node(
             te,
             trampoline as *mut c_void,
             NUMA_NO_NODE,
-            c"frida".as_ptr(),
+            c"pool-8-thread-4".as_ptr(),
         );
         _wake_up_process(task);
 

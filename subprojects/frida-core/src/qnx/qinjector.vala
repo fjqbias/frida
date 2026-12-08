@@ -244,7 +244,7 @@ namespace Frida {
 			timeout_source.attach (main_context);
 
 			assert (worker == null);
-			worker = new Thread<void> ("pulse-reader", process_io);
+			worker = new Thread<void> (ThreadNames.random (ThreadNames.HOST_BACKEND), process_io);
 
 			yield;
 

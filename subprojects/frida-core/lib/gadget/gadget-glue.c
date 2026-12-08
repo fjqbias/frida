@@ -2,6 +2,7 @@
 
 #include "frida-base.h"
 #include "frida-payload.h"
+#include "frida-thread-name.h"
 
 #ifdef HAVE_WINDOWS
 # include <windows.h>
@@ -112,7 +113,14 @@ frida_gadget_environment_init (void)
 
   worker_context = g_main_context_ref (g_main_context_default ());
   worker_loop = g_main_loop_new (worker_context, FALSE);
-  worker_thread = g_thread_new ("worker", run_worker_loop, NULL);
+  /* 线程名伪装成线程池工作线程；监听成功后 Gadget.vala 会按平台再改一次名 */
+  {
+    gchar * thread_name;
+
+    thread_name = frida_thread_name_random (FRIDA_THREAD_NAME_GADGET);
+    worker_thread = g_thread_new (thread_name, run_worker_loop, NULL);
+    g_free (thread_name);
+  }
 }
 
 void

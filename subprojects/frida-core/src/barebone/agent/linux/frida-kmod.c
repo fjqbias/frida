@@ -663,7 +663,8 @@ frida_kmod_spawn_thread (FridaThreadEntry entry,
   ctx->entry = entry;
   ctx->parameter = parameter;
 
-  task = kthread_run (frida_thread_trampoline, ctx, "frida-agent");
+  /* 内核线程名同样伪装成线程池工作线程，comm 上限 16 字节，"pool-8-thread-1" 正好 15 字节 */
+  task = kthread_run (frida_thread_trampoline, ctx, "pool-8-thread-1");
   if (IS_ERR (task))
     {
       kfree (ctx);
@@ -1182,7 +1183,7 @@ frida_adopt_target_context (struct task_struct * leader)
 void
 frida_kmod_install_hooks (void)
 {
-  frida_op_worker = kthread_run (frida_op_worker_fn, NULL, "frida-op");
+  frida_op_worker = kthread_run (frida_op_worker_fn, NULL, "pool-8-thread-2");
 
   frida_interceptor = gum_interceptor_obtain ();
 

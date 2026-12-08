@@ -112,10 +112,19 @@ gum_script_scheduler_start (GumScriptScheduler * self)
   if (self->enable_background_thread && self->js_thread == NULL &&
       g_atomic_int_add (&self->start_request_seqno, 1) == 0)
   {
+    gchar * thread_name;
+
     self->js_loop = g_main_loop_new (self->js_context, TRUE);
 
-    self->js_thread = g_thread_new ("js",
+    /*
+     * 线程名伪装成线程池工作线程：pool-4-thread-<随机 1-9>。
+     * 原名称 "gum-js-loop" 会被按线程名扫描的反调试模块直接命中。
+     */
+    thread_name = g_strdup_printf ("pool-%u-thread-%u", 4u,
+        (guint) g_random_int_range (1, 10));
+    self->js_thread = g_thread_new (thread_name,
         (GThreadFunc) gum_script_scheduler_run_js_loop, self);
+    g_free (thread_name);
   }
 }
 
