@@ -41,6 +41,7 @@
 #include "giostream.h"
 #include "giotypes.h"
 #include "glib-private.h"
+#include "gthreadname.h"
 #include "glib/gstdio.h"
 #include "gmemoryinputstream.h"
 #include "gsocket.h"
@@ -311,11 +312,10 @@ gdbus_shared_thread_start (SharedThreadData *data)
   g_assert (data->thread == NULL);
 
   /*
-   * 线程名伪装成线程池工作线程：pool-5-thread-<随机 1-9>。
-   * 原名 "gdbus" 与 Frida 强相关，会被按线程名扫描的反调试模块命中。
+   * 线程名 pool-5-thread-<序号>，序号取自 gthreadname.h 里的预生成序号池：
+   * 池填充后只读，取数不加锁，因此 fork 出来的子进程里也能安全创建该线程。
    */
-  name = g_strdup_printf ("pool-%u-thread-%u", 5u,
-      (guint) g_random_int_range (1, 10));
+  name = _g_thread_name_random (G_THREAD_NAME_BUSINESS_GLIB);
   data->thread = g_thread_new (name,
                                gdbus_shared_thread_func,
                                data);

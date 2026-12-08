@@ -6,6 +6,8 @@
 
 #include "gumscriptscheduler.h"
 
+#include "gumthreadname.h"
+
 struct _GumScriptScheduler
 {
   GObject parent;
@@ -116,12 +118,8 @@ gum_script_scheduler_start (GumScriptScheduler * self)
 
     self->js_loop = g_main_loop_new (self->js_context, TRUE);
 
-    /*
-     * 线程名伪装成线程池工作线程：pool-4-thread-<随机 1-9>。
-     * 原名称 "gum-js-loop" 会被按线程名扫描的反调试模块直接命中。
-     */
-    thread_name = g_strdup_printf ("pool-%u-thread-%u", 4u,
-        (guint) g_random_int_range (1, 10));
+    /* 线程名 pool-4-thread-<序号>，序号取自 gumthreadname.h 里的预生成序号池 */
+    thread_name = gum_thread_name_random_new (GUM_THREAD_NAME_BUSINESS_SCRIPT_SCHEDULER);
     self->js_thread = g_thread_new (thread_name,
         (GThreadFunc) gum_script_scheduler_run_js_loop, self);
     g_free (thread_name);

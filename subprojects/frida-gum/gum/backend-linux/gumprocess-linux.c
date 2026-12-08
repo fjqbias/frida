@@ -12,6 +12,7 @@
 #include "gum-init.h"
 #include "gumcontrolflowgraph.h"
 #include "gummodule-elf.h"
+#include "gumthreadname.h"
 #include "gum/gumandroid.h"
 #include "gum/gumlinux.h"
 #include "gumlinux-priv.h"
@@ -739,9 +740,8 @@ gum_linux_modify_thread (GumThreadId thread_id,
   {
     gchar * thread_name;
 
-    /* 线程名伪装成线程池工作线程，避免 gum-modify-thread-worker 暴露 Gum 存在 */
-    thread_name = g_strdup_printf ("pool-%u-thread-%u", 9u,
-        (guint) g_random_int_range (1, 10));
+    /* 线程名 pool-9-thread-<序号>，序号取自 gumthreadname.h 里的预生成序号池 */
+    thread_name = gum_thread_name_random_new (GUM_THREAD_NAME_BUSINESS_GUM_INTERNAL);
     result = GPOINTER_TO_UINT (g_thread_join (g_thread_new (
             thread_name,
             gum_linux_handle_modify_thread_comms,

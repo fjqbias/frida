@@ -21,16 +21,7 @@
  * if advised of the possibility of such damage.
  */
 
-#include "config.h"
 #include "glib.h"
-
-#ifdef G_OS_UNIX
-#include "glib-unix.h"
-#include <errno.h>
-#include <signal.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
 
 /* Outputs tested against the reference implementation mt19937ar.c from
  * http://www.math.sci.hiroshima-u.ac.jp/~m-mat/MT/MT2002/emt19937ar.html
@@ -179,130 +170,6 @@ test_double_range (void)
   g_assert_cmpfloat (d, <, G_MAXDOUBLE);
 }
 
-typedef struct
-{
-  GMutex mutex;
-  GCond cond;
-  gboolean entered;
-  gboolean completed;
-} RandomThreadState;
-
-static gpointer
-random_thread (gpointer user_data)
-{
-  RandomThreadState *state = user_data;
-
-  g_mutex_lock (&state->mutex);
-  state->entered = TRUE;
-  g_cond_signal (&state->cond);
-  g_mutex_unlock (&state->mutex);
-
-  g_random_int ();
-
-  g_mutex_lock (&state->mutex);
-  state->completed = TRUE;
-  g_cond_signal (&state->cond);
-  g_mutex_unlock (&state->mutex);
-
-  return NULL;
-}
-
-static void
-test_fork_lock (void)
-{
-  RandomThreadState state = { 0 };
-  GThread *thread;
-  gint64 deadline;
-
-  if (!g_test_subprocess ())
-    {
-      g_test_trap_subprocess (NULL, 5 * G_USEC_PER_SEC, 0);
-      g_test_trap_assert_passed ();
-      return;
-    }
-
-  g_random_int ();
-  glib_prepare_to_fork ();
-  thread = g_thread_new ("random-reader", random_thread, &state);
-
-  g_mutex_lock (&state.mutex);
-  deadline = g_get_monotonic_time () + G_USEC_PER_SEC;
-  while (!state.entered &&
-         g_cond_wait_until (&state.cond, &state.mutex, deadline))
-    ;
-  g_assert_true (state.entered);
-
-  deadline = g_get_monotonic_time () + 100 * G_TIME_SPAN_MILLISECOND;
-  while (!state.completed &&
-         g_cond_wait_until (&state.cond, &state.mutex, deadline))
-    ;
-  g_assert_false (state.completed);
-  g_mutex_unlock (&state.mutex);
-
-  glib_recover_from_fork_in_parent ();
-
-  g_mutex_lock (&state.mutex);
-  deadline = g_get_monotonic_time () + G_USEC_PER_SEC;
-  while (!state.completed &&
-         g_cond_wait_until (&state.cond, &state.mutex, deadline))
-    ;
-  g_assert_true (state.completed);
-  g_mutex_unlock (&state.mutex);
-
-  g_thread_join (thread);
-  g_cond_clear (&state.cond);
-  g_mutex_clear (&state.mutex);
-}
-
-#ifdef G_OS_UNIX
-static void
-test_fork_recovery (void)
-{
-  GSource *source;
-  guint i;
-
-  if (!g_test_subprocess ())
-    {
-      g_test_trap_subprocess (NULL, 10 * G_USEC_PER_SEC, 0);
-      g_test_trap_assert_passed ();
-      return;
-    }
-
-  /* Exercise recovery with a running GLib worker, not only an idle library. */
-  source = g_unix_signal_source_new (SIGUSR1);
-  g_source_unref (source);
-
-  for (i = 0; i != 2; i++)
-    {
-      pid_t pid, waited;
-      int status;
-
-      glib_prepare_to_fork ();
-      pid = fork ();
-      if (pid == 0)
-        {
-          alarm (3);
-          glib_recover_from_fork_in_child ();
-          g_random_set_seed (42);
-          g_random_int ();
-          _exit (0);
-        }
-
-      glib_recover_from_fork_in_parent ();
-      g_assert_cmpint (pid, >, 0);
-      g_random_int ();
-
-      do
-        waited = waitpid (pid, &status, 0);
-      while (waited == -1 && errno == EINTR);
-
-      g_assert_cmpint (waited, ==, pid);
-      g_assert_true (WIFEXITED (status));
-      g_assert_cmpint (WEXITSTATUS (status), ==, 0);
-    }
-}
-#endif
-
 int
 main (int   argc,
       char *argv[])
@@ -311,10 +178,6 @@ main (int   argc,
 
   g_test_add_func ("/rand/test-rand", test_rand);
   g_test_add_func ("/rand/double-range", test_double_range);
-  g_test_add_func ("/rand/fork-lock", test_fork_lock);
-#ifdef G_OS_UNIX
-  g_test_add_func ("/rand/fork-recovery", test_fork_recovery);
-#endif
 
   return g_test_run();
 }

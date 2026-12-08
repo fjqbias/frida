@@ -1,13 +1,11 @@
 namespace Frida {
 	/**
-	 * 线程名规则，与 lib/base/frida-thread-name.h 保持完全一致。
+	 * 线程名格式：pool-<业务号>-thread-<序号>，业务号取 1-9 标注线程用途。
 	 *
-	 * 名称固定为 pool-<业务号>-thread-<随机号>：
-	 *   - 业务号取 1-9，标识线程用途；
-	 *   - 随机号取 1-9，模拟线程池内的工作线程序号，每次创建随机取值。
-	 *
-	 * 完整名称恒为 15 字节，不会超过 GLib 内部 char name[16] 与 Linux
-	 * TASK_COMM_LEN(16) 的上限，因此在 ps -T 里看到的就是完整名称。
+	 * 序号由 C 侧的序号池给出（见 lib/base/frida-thread-name.h）：池在首次使用时
+	 * 填充一次，填充完成后只读；取数用原子索引，索引耗尽后回绕复用。这里不用
+	 * GLib.Random，是因为它要抢全局随机数锁，而线程命名会发生在 fork 出来的子进程
+	 * 里，那把锁在子进程里可能没有线程能释放。
 	 */
 	namespace ThreadNames {
 		public const uint MAIN_LOOP = 1;
@@ -20,12 +18,11 @@ namespace Frida {
 		public const uint NATIVE_BACKEND = 8;
 		public const uint GUM = 9;
 
-		public string pool (uint business, uint worker) {
-			return "pool-%u-thread-%u".printf (business, worker);
-		}
+		/* 返回值由 Vala 负责释放（C 侧用 g_strdup_printf 分配）。 */
+		[CCode (cname = "frida_thread_name_pool", cheader_filename = "frida-thread-name.h")]
+		public extern string pool (uint business, uint worker);
 
-		public string random (uint business) {
-			return pool (business, (uint) Random.int_range (1, 10));
-		}
+		[CCode (cname = "frida_thread_name_random", cheader_filename = "frida-thread-name.h")]
+		public extern string random (uint business);
 	}
 }

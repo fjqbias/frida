@@ -202,20 +202,23 @@ rg -n --hidden --no-ignore 'gdbus_shared_thread_start|_g_dbus_worker_new|_g_dbus
 `java.util.concurrent.ThreadPoolExecutor` 的默认线程命名：
 
 - 业务号固定取 1-9，用它区分"这个线程是干什么的"，排查时还能对上号；
-- 随机号在 1-9 之间随机，每次创建线程重新取值，模拟线程池内的工作线程序号；
+- 序号在 1-9 之间，创建线程时从一张预生成的序号池里取，取法见 10.7；
 - 完整名称恒为 15 字节，正好等于 GLib `char name[16]`（见第 7.1 节）与 Linux
   `TASK_COMM_LEN` 的上限减一，所以 `ps -T`/`/proc/self/task/*/status` 里看到的就是
   完整名字，不存在"源码里写得长、实际被截短"的偏差。
 
-规则的唯一来源是两处，其余代码都从这里取值：
+规则与序号池共有三份实现，分别落在三个互不依赖的库里：
 
-- C 侧：[frida-thread-name.h](/D:/BIGAI/frida/subprojects/frida-core/lib/base/frida-thread-name.h)，
-  提供业务号枚举与 `frida_thread_name_random()` / `frida_thread_name_pool()`；
-- Vala 侧：[thread-name.vala](/D:/BIGAI/frida/subprojects/frida-core/lib/base/thread-name.vala)，
-  即 `Frida.ThreadNames`，提供同名常量与 `ThreadNames.random()` / `ThreadNames.pool()`。
+- frida-core：[frida-thread-name.h](/D:/BIGAI/frida/subprojects/frida-core/lib/base/frida-thread-name.h)
+  提供业务号枚举、序号池与 `frida_thread_name_random()` / `frida_thread_name_pool()`；
+  Vala 侧 [thread-name.vala](/D:/BIGAI/frida/subprojects/frida-core/lib/base/thread-name.vala)
+  的 `Frida.ThreadNames` 直接绑定这两个 C 函数（`cheader_filename`），不重复实现；
+- frida-gum：[gumthreadname.h](/D:/BIGAI/frida/subprojects/frida-gum/gum/gumthreadname.h)，
+  提供 `gum_thread_name_random_new()`；
+- 内嵌 GLib：[gthreadname.h](/D:/BIGAI/frida/subprojects/frida-gum/subprojects/glib/glib/gthreadname.h)，
+  提供 `_g_thread_name_random()`。
 
-Gum 与内嵌 GLib 不依赖 frida-core，因此这两处各自用 `g_strdup_printf` 按同一格式就地
-生成名称；内核模块、Rust barebone 与 Prospero 需要编译期常量，使用固定随机号。
+内核模块、Rust barebone 与 Prospero 需要编译期常量，因此使用固定序号。
 
 ### 10.2 业务号分配
 
@@ -307,3 +310,64 @@ rg -n '"frida-(main|eternal|agent|server|helper|gadget|core|app|generate|op)|"gd
 ```bash
 adb shell 'for t in /proc/<pid>/task/*; do cat $t/comm; done' | sort -u
 ```
+
+### 10.7 序号池与 fork 安全
+
+线程名最初用 `g_random_int_range()` 取序号，这条路在 fork 出来的子进程里不安全：
+它内部要拿 GLib 的 `global_random` 锁（见 [grand.c:643](/D:/BIGAI/frida/subprojects/frida-gum/subprojects/glib/glib/grand.c:643)），
+而线程命名恰好发生在子进程里 —— Gadget 在 zygote 子进程里初始化，Agent 在 fork 之后
+重建线程。子进程只会继承 fork 那一刻的锁状态，持有锁的线程并不存在，取数于是永久阻塞。
+
+现在改成预生成序号池，三份实现（core / Gum / GLib）逻辑一致：
+
+1. 池在首次使用时填充 100 个 1-9 的序号，**填充完成后只读**；
+2. 取数用**原子自增索引**，路径上不取任何锁；
+3. 索引**耗尽后回绕到 0 复用同一批序号**，不重新生成，所以不存在"补货时又要同步"的分支；
+4. 填充种子只取本进程内的地址（静态数组地址、栈地址）加一个原子计数，不读时钟、
+   不读环境变量、不进临界区，因此填充本身也不会被 fork 打断成死锁。
+
+取数函数的形状（以 GLib 版为例）：
+
+```c
+static inline guint
+_g_thread_name_next_worker (void)
+{
+  guint index;
+
+  if (G_UNLIKELY (!g_atomic_int_get (&g_thread_name_workers_ready)))
+    _g_thread_name_fill_workers ();
+
+  /* 原子自增，回绕后（含溢出成负数）取模即可继续复用 */
+  index = (guint) g_atomic_int_add (&g_thread_name_workers_index, 1) % G_THREAD_NAME_POOL_SIZE;
+
+  return g_thread_name_workers[index];
+}
+```
+
+三处实现与调用点：
+
+| 库 | 序号池 | 调用点 |
+| --- | --- | --- |
+| frida-core | [frida-thread-name.h](/D:/BIGAI/frida/subprojects/frida-core/lib/base/frida-thread-name.h) `frida_thread_name_random()` | `frida-glue.c`、`gadget-glue.c`，Vala 侧经 `ThreadNames.random()` 绑定 |
+| frida-gum | [gumthreadname.h](/D:/BIGAI/frida/subprojects/frida-gum/gum/gumthreadname.h) `gum_thread_name_random_new()` | `gumscriptscheduler.c`、`gumprocess-linux.c` |
+| 内嵌 GLib | [gthreadname.h](/D:/BIGAI/frida/subprojects/frida-gum/subprojects/glib/glib/gthreadname.h) `_g_thread_name_random()` | `gdbusprivate.c`、`gmain.c`、`gthreadpool.c` |
+
+Vala 侧不再调用 `GLib.Random.int_range()`，`ThreadNames.random()` / `ThreadNames.pool()`
+直接绑定上面两个 C 函数（`[CCode (cname=..., cheader_filename=...)]`），格式只有 C 侧一份。
+
+之前为绕开随机数锁而加的 GLib 改动（`_g_random_prepare_to_fork()` /
+`_g_random_recover_from_fork()` 以及 `glib/tests/rand.c` 里的 fork 用例）已随本次改造撤掉，
+因为调用点已经不再走全局随机数。需要恢复时：
+
+```powershell
+git checkout 776ccb1 -- subprojects/frida-gum/subprojects/glib/glib/glib-fork.c `
+                     subprojects/frida-gum/subprojects/glib/glib/glib-fork.h `
+                     subprojects/frida-gum/subprojects/glib/glib/grand.c `
+                     subprojects/frida-gum/subprojects/glib/glib/tests/rand.c
+```
+
+校验方式：
+
+- 三个头文件用 `gcc -std=c99 -Wall -Wextra -fsyntax-only` 配桩头文件单独编译通过；
+- 改完的 C 文件与 HEAD 版本括号配对一致、`git diff --check` 干净；
+- 完整构建与 fork 回归仍需在 CI 上跑（本机没有 Vala/Meson 工具链）。

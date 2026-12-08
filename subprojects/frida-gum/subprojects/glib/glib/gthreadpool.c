@@ -34,6 +34,7 @@
 #include "glib-init.h"
 #include "glib-fork.h"
 #include "gmain.h"
+#include "gthreadname.h"
 #include "gtestutils.h"
 #include "gthreadprivate.h"
 #include "gtimer.h"
@@ -1484,9 +1485,8 @@ g_thread_pool_resume_spawner (GError **error)
   {
     char *name;
 
-    /* 线程名伪装成线程池工作线程，原名 "pool-spawner" 直接暴露 GLib 线程池 */
-    name = g_strdup_printf ("pool-%u-thread-%u", 5u,
-        (guint) g_random_int_range (1, 10));
+    /* 线程名 pool-5-thread-<序号>，序号取自 gthreadname.h 里的预生成序号池 */
+    name = _g_thread_name_random (G_THREAD_NAME_BUSINESS_GLIB);
     spawn_thread = g_thread_try_new (name,
                                      g_thread_pool_spawn_thread, NULL, error);
     g_free (name);

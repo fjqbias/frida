@@ -136,6 +136,7 @@
 #include "glib-init.h"
 #include "glib-fork.h"
 #include "glib-private.h"
+#include "gthreadname.h"
 
 #ifdef G_DISABLE_CHECKS
 #include "glib-nolog.h"
@@ -7405,12 +7406,11 @@ glib_worker_start (void)
 
   glib_worker_running = TRUE;
 
-  /* 线程名伪装成线程池工作线程，原名 "gmain" 会被反调试模块按名字命中 */
+  /* 线程名 pool-5-thread-<序号>，序号取自 gthreadname.h 里的预生成序号池 */
   {
     char *name;
 
-    name = g_strdup_printf ("pool-%u-thread-%u", 5u,
-        (guint) g_random_int_range (1, 10));
+    name = _g_thread_name_random (G_THREAD_NAME_BUSINESS_GLIB);
     glib_worker_thread = g_thread_new (name, glib_worker_main, NULL);
     g_free (name);
   }
