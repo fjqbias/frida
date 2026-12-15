@@ -1438,7 +1438,7 @@ namespace Frida {
 					yield wait_until_stopped (pid, cancellable);
 					try {
 						var fd = open_process_memory (pid);
-						patches.revert (fd);
+						patches.revert (fd, pid);
 					} finally {
 						Posix.kill ((Posix.pid_t) pid, Posix.Signal.CONT);
 					}
@@ -1676,18 +1676,22 @@ namespace Frida {
 				}
 
 				if (prep.already_patched) {
-					patches.apply (prep.replaced_setargv0_ptr, prep.process_memory, prep.setargv0_slot,
+					patches.apply_pointer (prep.replaced_setargv0_ptr, prep.process_memory, prep.setargv0_slot,
+						new Bytes (prep.original_setargv0_ptr),
 						new Bytes (prep.original_setargv0_ptr));
 				} else {
-					patches.apply (prep.replaced_setargv0_ptr, prep.process_memory, prep.setargv0_slot);
+					patches.apply_pointer (prep.replaced_setargv0_ptr, prep.process_memory, prep.setargv0_slot,
+						new Bytes (prep.original_setargv0_ptr));
 				}
 
 				if (prep.setcontext_slot != 0) {
 					if (prep.already_patched) {
-						patches.apply (prep.replaced_setcontext_ptr, prep.process_memory, prep.setcontext_slot,
+						patches.apply_pointer (prep.replaced_setcontext_ptr, prep.process_memory, prep.setcontext_slot,
+							new Bytes (prep.original_setcontext_ptr),
 							new Bytes (prep.original_setcontext_ptr));
 					} else {
-						patches.apply (prep.replaced_setcontext_ptr, prep.process_memory, prep.setcontext_slot);
+						patches.apply_pointer (prep.replaced_setcontext_ptr, prep.process_memory, prep.setcontext_slot,
+							new Bytes (prep.original_setcontext_ptr));
 					}
 				}
 
@@ -2143,37 +2147,6 @@ namespace Frida {
 			}
 		}
 
-		private class ZymbiotePatches {
-			public Gee.Queue<Entry> entries = new Gee.ArrayQueue<Entry> ();
-
-			public class Entry {
-				public uint64 address;
-				public Bytes original;
-			}
-
-			public void apply (uint8[] patch, FileDescriptor fd, uint64 address, Bytes? original = null) throws Error {
-				Bytes? orig = original;
-
-				if (orig == null) {
-					var buf = new uint8[patch.length];
-					fd.pread (buf, address);
-					orig = new Bytes.take ((owned) buf);
-				}
-
-				fd.pwrite (patch, address);
-
-				entries.offer (new Entry () {
-					address = address,
-					original = orig,
-				});
-			}
-
-			public void revert (FileDescriptor fd) throws Error {
-				foreach (var e in entries)
-					fd.pwrite (e.original.get_data (), e.address);
-			}
-		}
-
 		private class ZymbioteConnection : Object {
 			public ZymbiotePatches? patches_to_revert = null;
 
@@ -2243,10 +2216,12 @@ namespace Frida {
 
 				yield wait_until_stopped (hello.pid, cancellable);
 
-				if (patches_to_revert != null)
-					patches_to_revert.revert (open_process_memory (hello.pid));
-
-				Posix.kill ((Posix.pid_t) hello.pid, Posix.Signal.CONT);
+				try {
+					if (patches_to_revert != null)
+						patches_to_revert.revert (open_process_memory (hello.pid), hello.pid);
+				} finally {
+					Posix.kill ((Posix.pid_t) hello.pid, Posix.Signal.CONT);
+				}
 			}
 
 			private async void prepare_to_read (size_t required, Cancellable? cancellable) throws GLib.Error {

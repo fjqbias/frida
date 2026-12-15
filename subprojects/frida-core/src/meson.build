@@ -335,6 +335,7 @@ if have_local_backend
   if host_os_family == 'linux'
     backend_sources += [
       'linux' / 'linux-host-session.vala',
+      'linux' / 'zymbiote-patches.vala',
       'linux' / 'linjector.vala',
       'linux' / 'linjector-glue.c',
       'linux' / 'frida-helper-process.vala',

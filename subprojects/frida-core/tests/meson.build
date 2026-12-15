@@ -101,3 +101,14 @@ test('core', python,
   timeout: 120,
   depends: [runner, labrats, test_depends],
 )
+
+if host_os_family == 'linux' and have_local_backend
+  zymbiote_patches_test = executable('zymbiote-patches-test',
+    'test-zymbiote-patches.vala',
+    '../src/linux/zymbiote-patches.vala',
+    '../src/linux/proc-maps.vala',
+    vala_args: [base_vala_args, '--pkg=posix'],
+    dependencies: [gio_dep, gee_dep, base_dep],
+  )
+  test('zymbiote-patches', zymbiote_patches_test)
+endif
